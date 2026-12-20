@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>KINGDOM CLASH — Visual Build 2</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18231b;color:#f1e5c8;font-family:system-ui,-apple-system,sans-serif;touch-action:none}#world{position:fixed;inset:0}canvas{display:block}
+.hud{position:fixed;inset:0;pointer-events:none}.top{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:14px;right:14px;display:flex;justify-content:space-between}.brand{font-weight:900;letter-spacing:2px;font-size:14px;text-shadow:0 2px 8px #000}.sub{font-size:9px;letter-spacing:1.8px;color:#c9b78d;margin-top:3px}.status{width:126px;padding:8px;background:#10150fc9;border:1px solid #b59a61;border-radius:9px}.status small{font-size:8px;letter-spacing:1px}.bar{height:5px;background:#343a30;margin:4px 0 7px;border-radius:8px}.fill{height:100%;border-radius:8px}.hp{width:90%;background:#ad4839}.st{width:78%;background:#d2ad52}.food{width:66%;background:#79955b}
+#joy{position:absolute;left:18px;bottom:calc(24px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;border:1px solid #d8c18b88;background:#11170e66;pointer-events:auto;touch-action:none}#knob{position:absolute;left:41px;top:41px;width:50px;height:50px;border-radius:50%;background:linear-gradient(145deg,#d6c18b,#675536);border:1px solid #f1dfb2;box-shadow:0 4px 15px #0009;will-change:transform}
+.actions{position:absolute;right:15px;bottom:calc(23px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,58px);gap:9px;pointer-events:auto}.act{height:58px;border-radius:50%;background:#171c15dc;border:1px solid #c9ad70;color:#f4e6c4;font-weight:800;font-size:9px}.act.primary{background:linear-gradient(145deg,#9a6c34,#4a301b)}.hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:9px;white-space:nowrap;color:#f3e6c2;text-shadow:0 2px 5px #000}
+.tools{position:absolute;right:14px;top:92px;display:grid;gap:8px;pointer-events:auto}.tool{width:38px;height:38px;border:1px solid #b69a62;border-radius:9px;background:#11170ec9;color:#ead9b2;font-size:16px}
+#loading{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:#18231b;font-size:12px;letter-spacing:2px}
+</style></head><body><div id="world"></div><div id="loading">ENTERING THE WILDLANDS…</div>
+<div class="hud"><div class="top"><div><div class="brand">KINGDOM CLASH</div><div class="sub">THE WILDLANDS · VISUAL BUILD 02</div></div><div class="status"><small>VITALITY</small><div class="bar"><div class="fill hp"></div></div><small>STAMINA</small><div class="bar"><div class="fill st"></div></div><small>HUNGER</small><div class="bar"><div class="fill food"></div></div></div></div>
+<div class="tools"><button class="tool">☰</button><button class="tool">⌖</button><button class="tool">◇</button></div>
+<div id="joy"><div id="knob"></div></div><div class="actions"><button class="act">DODGE</button><button class="act primary" id="attack">ATTACK</button><button class="act">CROUCH</button><button class="act" id="sprint">SPRINT</button></div><div class="hint">JOYSTICK TO MOVE · DRAG THE WORLD TO TURN CAMERA</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const mount=document.querySelector('#world'),scene=new THREE.Scene();scene.background=new THREE.Color(0x9aab9e);scene.fog=new THREE.FogExp2(0x9aab9e,.009);
+const camera=new THREE.PerspectiveCamera(57,innerWidth/innerHeight,.1,260);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe1ebdf,0x3d4932,2.1));const sun=new THREE.DirectionalLight(0xffdfae,3.1);sun.position.set(-28,42,18);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.camera.left=-48;sun.shadow.camera.right=48;sun.shadow.camera.top=48;sun.shadow.camera.bottom=-48;scene.add(sun);
+const material=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),material(0x536746));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+// gentle meadow variation
+for(let i=0;i<95;i++){let x=(Math.random()-.5)*120,z=(Math.random()-.5)*120,s=2+Math.random()*6;let patch=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),material(i%3?0x5b7049:0x68794d));patch.position.set(x,-.2,z);patch.scale.set(s,.18+Math.random()*.18,s*.8);scene.add(patch)}
+// distant ridges
+for(let i=0;i<22;i++){let a=i/22*Math.PI*2,r=78+Math.random()*12,h=13+Math.random()*20;let hill=new THREE.Mesh(new THREE.ConeGeometry(16,h,8),material(i%2?0x596c62:0x6c7e70));hill.position.set(Math.cos(a)*r,h/2-3,Math.sin(a)*r);hill.scale.z=1.35;scene.add(hill)}
+const trunkMat=material(0x493326),greens=[material(0x263e2e),material(0x34533a),material(0x456342)];
+function makeTree(x,z,s){let g=new THREE.Group();let t=new THREE.Mesh(new THREE.CylinderGeometry(.17*s,.29*s,2.7*s,8),trunkMat);t.position.y=1.35*s;t.castShadow=true;g.add(t);for(let k=0;k<4;k++){let c=new THREE.Mesh(new THREE.ConeGeometry((1.5-k*.19)*s,2.45*s,8),greens[(Math.random()*3)|0]);c.position.y=(2.35+k*.72)*s;c.rotation.y=k*.8;c.castShadow=true;g.add(c)}g.position.set(x,0,z);scene.add(g)}
+for(let i=0;i<145;i++){let x=(Math.random()-.5)*110,z=(Math.random()-.5)*110;if(Math.abs(x)<9&&z>-10&&z<14)continue;makeTree(x,z,.65+Math.random()*.85)}
+for(let i=0;i<46;i++){let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.45+Math.random()*1.1,1),material(0x77796e));rock.position.set((Math.random()-.5)*95,.35,(Math.random()-.5)*95);rock.scale.y=.6;rock.rotation.set(Math.random(),Math.random(),Math.random());rock.castShadow=true;rock.receiveShadow=true;scene.add(rock)}
+// detailed articulated placeholder character; limbs pivot at shoulders/hips for visible walk cycle
+const player=new THREE.Group();scene.add(player);const cloth=material(0x55402e),dark=material(0x30251c),skin=material(0xb98765),steel=material(0x777d7c,.42),red=material(0x6e2922),gold=material(0xb18a48,.55);
+function part(parent,geo,mat,x,y,z,sx=1,sy=1,sz=1){let m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+part(player,new THREE.CylinderGeometry(.27,.36,.86,10),cloth,0,1.18,0);
+part(player,new THREE.SphereGeometry(.29,14,12),skin,0,1.86,0,.9,1,.9);
+part(player,new THREE.SphereGeometry(.34,12,10),dark,0,2.06,-.015,1.08,.48,1.08);
+part(player,new THREE.BoxGeometry(.59,.92,.13),red,0,1.2,-.22,.96,1,.65);
+part(player,new THREE.BoxGeometry(.62,.11,.16),dark,0,.88,.01);
+part(player,new THREE.BoxGeometry(.16,.13,.18),gold,.12,.88,.1);
+const arms=[],legs=[];
+for(const side of [-1,1]){
+ let arm=new THREE.Group();arm.position.set(side*.34,1.55,0);player.add(arm);part(arm,new THREE.CylinderGeometry(.105,.13,.58,9),cloth,0,-.29,0);part(arm,new THREE.SphereGeometry(.12,9,8),skin,0,-.61,.01);arms.push(arm);
+ let leg=new THREE.Group();leg.position.set(side*.16,.78,0);player.add(leg);part(leg,new THREE.CylinderGeometry(.12,.14,.68,9),dark,0,-.34,0);part(leg,new THREE.BoxGeometry(.25,.16,.43),dark,0,-.68,.1);legs.push(leg);
+}
+const chest=part(player,new THREE.BoxGeometry(.42,.42,.08),steel,0,1.38,.17);part(player,new THREE.BoxGeometry(.48,.07,.1),gold,0,1.17,.22);
+const swordGroup=new THREE.Group();swordGroup.position.set(.43,1.12,.05);player.add(swordGroup);part(swordGroup,new THREE.BoxGeometry(.075,.78,.1),steel,0,.36,0);part(swordGroup,new THREE.BoxGeometry(.3,.07,.13),gold,0,-.02,0);part(swordGroup,new THREE.CylinderGeometry(.045,.045,.2,8),dark,0,-.16,0);
+player.position.set(0,0,3);
+let yaw=0,camYaw=0,stickX=0,stickY=0,joyPointer=null,sprinting=false,attackTime=0,keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const joy=document.querySelector('#joy'),knob=document.querySelector('#knob');
+function updateJoy(e){const r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=43,len=Math.hypot(dx,dy),scale=Math.min(1,max/(len||1)),x=dx*scale,y=dy*scale;knob.style.transform=`translate(${x}px,${y}px)`;let mag=Math.min(1,Math.hypot(x,y)/max);if(mag<.13){stickX=stickY=0}else{stickX=x/max;stickY=y/max}}
+joy.addEventListener('pointerdown',e=>{joyPointer=e.pointerId;joy.setPointerCapture(e.pointerId);updateJoy(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer)updateJoy(e)});function resetJoy(){joyPointer=null;stickX=stickY=0;knob.style.transform='translate(0,0)'}joy.addEventListener('pointerup',resetJoy);joy.addEventListener('pointercancel',resetJoy);
+let look=false,lastX=0;renderer.domElement.addEventListener('pointerdown',e=>{look=true;lastX=e.clientX;renderer.domElement.setPointerCapture(e.pointerId)});renderer.domElement.addEventListener('pointermove',e=>{if(look){camYaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});renderer.domElement.addEventListener('pointerup',()=>look=false);renderer.domElement.addEventListener('pointercancel',()=>look=false);
+document.querySelector('#sprint').addEventListener('pointerdown',()=>sprinting=true);document.querySelector('#sprint').addEventListener('pointerup',()=>sprinting=false);document.querySelector('#sprint').addEventListener('pointercancel',()=>sprinting=false);
+document.querySelector('#attack').onclick=()=>{attackTime=.32};
+let clock=new THREE.Clock(),walkPhase=0,camPos=new THREE.Vector3();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+let ix=stickX+(keys.d?1:0)-(keys.a?1:0),iy=stickY+(keys.s?1:0)-(keys.w?1:0);let mag=Math.hypot(ix,iy);if(mag>1){ix/=mag;iy/=mag}
+let forward=new THREE.Vector3(Math.sin(camYaw),0,Math.cos(camYaw)),right=new THREE.Vector3(forward.z,0,-forward.x);let dir=right.multiplyScalar(ix).add(forward.multiplyScalar(-iy));let moving=dir.length()>.08;if(moving)dir.normalize();let speed=sprinting?6.0:3.15;player.position.addScaledVector(dir,dt*speed);if(moving){yaw=Math.atan2(dir.x,dir.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,yaw,12,dt);walkPhase+=dt*(sprinting?12:8);let amp=sprinting?.85:.58;legs[0].rotation.x=Math.sin(walkPhase)*amp;legs[1].rotation.x=-Math.sin(walkPhase)*amp;arms[0].rotation.x=-Math.sin(walkPhase)*amp*.8;arms[1].rotation.x=Math.sin(walkPhase)*amp*.8;player.position.y=Math.abs(Math.sin(walkPhase*2))*(sprinting?.055:.025)}else{legs.forEach(l=>l.rotation.x=THREE.MathUtils.damp(l.rotation.x,0,12,dt));arms.forEach(a=>a.rotation.x=THREE.MathUtils.damp(a.rotation.x,0,12,dt));player.position.y=THREE.MathUtils.damp(player.position.y,0,10,dt)}
+if(attackTime>0){attackTime-=dt;swordGroup.rotation.x=-Math.sin((.32-attackTime)/.32*Math.PI)*1.6}else swordGroup.rotation.x=THREE.MathUtils.damp(swordGroup.rotation.x,0,12,dt);
+let behind=new THREE.Vector3(-Math.sin(camYaw)*7,4.3,-Math.cos(camYaw)*7).add(player.position);camPos.lerp(behind,1-Math.exp(-5*dt));camera.position.copy(camPos);camera.lookAt(player.position.x,player.position.y+1.35,player.position.z);
+renderer.render(scene,camera)}
+animate();document.querySelector('#loading').style.display='none';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
