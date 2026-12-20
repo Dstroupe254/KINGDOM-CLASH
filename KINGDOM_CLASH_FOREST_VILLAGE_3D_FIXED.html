@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>KINGDOM CLASH — Forest Village 3D</title>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101914;font-family:system-ui,Arial;color:#f2eee4;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;left:14px;top:12px;z-index:5;padding:10px 13px;background:#101a16c9;border:1px solid #a98b5a66;border-radius:10px;backdrop-filter:blur(8px);font-size:12px;letter-spacing:.08em}
+#hud b{display:block;font-size:15px;letter-spacing:.14em;color:#e9d5a6}
+#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:5;background:#101a16c9;border:1px solid #a98b5a66;border-radius:10px;padding:9px 12px;font-size:11px;white-space:nowrap}
+#joystick{position:fixed;left:22px;bottom:32px;width:112px;height:112px;border-radius:50%;background:#d9d1bd22;border:1px solid #eee2c477;z-index:6;touch-action:none}
+#stick{position:absolute;width:48px;height:48px;left:31px;top:31px;border-radius:50%;background:#e8d5ad99;border:1px solid #f6e7c8}
+#look{position:fixed;right:0;top:0;width:55vw;height:75vh;z-index:2;touch-action:none}
+@media(min-width:800px){#joystick{display:none}#hint{font-size:12px}}
+</style>
+</head>
+<body>
+<div id="game"></div><div id="look"></div>
+<div id="hud"><b>KINGDOM CLASH</b>FOREST VILLAGE · 3D WORLD FOUNDATION</div>
+<div id="hint">DRAG RIGHT SIDE TO LOOK · WASD / ARROWS TO MOVE · LEFT STICK ON MOBILE</div>
+<div id="joystick"><div id="stick"></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+
+const mount=document.querySelector('#game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9eb5b0);
+scene.fog=new THREE.FogExp2(0x9eb5b0,0.009);
+const camera=new THREE.PerspectiveCamera( sixty(), innerWidth/innerHeight, .1, 450);
+function sixty(){return 62}
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
+mount.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xc9dfed,0x39432c,1.65));
+const sun=new THREE.DirectionalLight(0xffe4b5,3.0);sun.position.set(-45,75,25);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-95;sun.shadow.camera.right=95;sun.shadow.camera.top=95;sun.shadow.camera.bottom=-95;sun.shadow.bias=-.00025;scene.add(sun);
+
+const mat=(color,rough=.9,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const groundMat=mat(0x536044),pathMat=mat(0x86775c),stone=mat(0x77796e),stone2=mat(0x5c625d),wood=mat(0x513421),woodLight=mat(0x805634),plaster=mat(0xc0b18b),roof=mat(0x493b32),roof2=mat(0x665044),leafMats=[mat(0x294a32),mat(0x35583a),mat(0x466642),mat(0x536f43)],grassMats=[mat(0x64744a),mat(0x7a824d),mat(0x435b3a)],water= new THREE.MeshStandardMaterial({color:0x527f82,roughness:.24,metalness:.12});
+function mesh(g,m,x,y,z,par=scene){let o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;par.add(o);return o}
+function box(w,h,d,m,x,y,z,par=scene){return mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,par)}
+function cylinder(rt,rb,h,m,x,y,z,par=scene,seg=8){return mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m,x,y,z,par)}
+function group(x=0,y=0,z=0){let g=new THREE.Group();g.position.set(x,y,z);scene.add(g);return g}
+
+// Terrain with rolling low-frequency hills
+const terrainGeo=new THREE.PlaneGeometry(300,300,100,100);terrainGeo.rotateX(-Math.PI/2);
+const pos=terrainGeo.attributes.position;
+for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);let h=Math.sin(x*.055)*1.8+Math.cos(z*.047)*1.5+Math.sin((x+z)*.028)*2.1;let villageClear=Math.exp(-((x-3)**2+(z+4)**2)/700);pos.setY(i,h*(1-villageClear*.82));}
+terrainGeo.computeVertexNormals();let terrain=mesh(terrainGeo,groundMat,0,0,0);terrain.receiveShadow=true;
+
+// distant ridges
+for(let r=0;r<3;r++){let ridge=group(0,0,0);let m=mat([0x64776b,0x71857a,0x87978a][r]);for(let i=0;i<18;i++){let x=-145+i*17;let h=22+Math.sin(i*1.7+r)*9+r*5;let p=mesh(new THREE.ConeGeometry(13,h,5),m,x,h*.43,-125-r*18,ridge);p.rotation.z=Math.sin(i)*.12;}}
+
+// stream curving through one side
+const streamPts=[new THREE.Vector3(-72,.2,-12),new THREE.Vector3(-54,.22,-8),new THREE.Vector3(-39,.18,-14),new THREE.Vector3(-22,.2,-12),new THREE.Vector3(-10,.2,-20),new THREE.Vector3(5,.18,-25)];
+const streamCurve=new THREE.CatmullRomCurve3(streamPts);mesh(new THREE.TubeGeometry(streamCurve,70,2.8,8,false),water,0,.15,0);
+
+// paths
+function pathSegment(a,b,width=4){let mid=new THREE.Vector3().addVectors(a,b).multiplyScalar(.5);let len=a.distanceTo(b);let p=box(width,.18,len,pathMat,mid.x,.12,mid.z);p.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);return p}
+pathSegment(new THREE.Vector3(-15,0,26),new THREE.Vector3(-8,0,8),5);
+pathSegment(new THREE.Vector3(-8,0,8),new THREE.Vector3(4,0,-8),5);
+pathSegment(new THREE.Vector3(4,0,-8),new THREE.Vector3(27,0,-12),4);
+pathSegment(new THREE.Vector3(-8,0,8),new THREE.Vector3(-32,0,0),3.5);
+
+// scattered grass clumps
+for(let i=0;i<1800;i++){let x=(Math.random()-.5)*240,z=(Math.random()-.5)*240;if(x>-42&&x<42&&z>-34&&z<25)continue;if(x>-17&&x<12&&z>-29&&z<-7)continue;let y=Math.sin(x*.055)*1.8+Math.cos(z*.047)*1.5+Math.sin((x+z)*.028)*2.1;let h=.22+Math.random()*.5;let g=mesh(new THREE.ConeGeometry(.055,h,3),grassMats[Math.floor(Math.random()*grassMats.length)],x,y+h*.45,z);g.rotation.z=(Math.random()-.5)*.3;g.castShadow=false;}
+
+// Trees, layered trunks/canopies, mixed scale
+function tree(x,z,s=1){let y=Math.sin(x*.055)*1.8+Math.cos(z*.047)*1.5+Math.sin((x+z)*.028)*2.1;let g=group(x,y,z);g.scale.setScalar(s);cylinder(.42,.62,5.2,wood,0,2.6,0,g,9);for(let k=0;k<4;k++){let yy=3.2+k*.85;let radius=3.1-k*.36;let crown=mesh(new THREE.IcosahedronGeometry(radius,2),leafMats[(Math.random()*leafMats.length)|0],(Math.random()-.5)*.5,yy,0,g);crown.scale.set(1,.85+Math.random()*.25,1);crown.rotation.y=Math.random()*3; }return g}
+for(let i=0;i<230;i++){let x=(Math.random()-.5)*230,z=(Math.random()-.5)*230;if(x>-48&&x<48&&z>-37&&z<31)continue;if(Math.abs(x+42)<9&&z>-30&&z<15)continue;tree(x,z,.7+Math.random()*.85)}
+// frame the village with woodland edges
+for(let i=0;i<28;i++){let x=-58+i*4.2;tree(x,-38-(Math.sin(i*.5)*4),.9+Math.random()*.4);tree(x,34+Math.cos(i*.7)*3,.85+Math.random()*.45)}
+
+// village buildings
+function house(x,z,s=1,style=0){
+ let g=group(x,0,z);g.scale.setScalar(s);
+ box(9,5.2,7,plaster,0,3.0,0,g);
+ // timber frame
+ for(let xx of [-4.25,0,4.25])box(.32,5.7,.38,woodLight,xx,3,3.62,g);
+ for(let yy of [1.0,5.55])box(9,.32,.38,woodLight,0,yy,3.62,g);
+ for(let zz of [-3.45,3.45])for(let xx of [-4.25,4.25])box(.32,5.5,.32,wood,xx,3,zz,g);
+ // roof planes
+ let left=mesh(new THREE.BoxGeometry(6.2,.38,8.2),style?roof2:roof, -2.45,6.15,0,g);left.rotation.z=-.58;
+ let right=mesh(new THREE.BoxGeometry(6.2,.38,8.2),style?roof:roof2,2.45,6.15,0,g);right.rotation.z=.58;
+ box(.28,.32,8.25,wood,0,7.85,0,g);
+ // chimney
+ box(1.0,2.4,1,stone,2.7,7.3,-1.7,g);
+ // door, windows and lintels
+ box(1.45,2.7,.22,wood,-.1,1.45,3.84,g);
+ for(let wx of [-2.8,2.7]){box(1.35,1.35,.2,wood,wx,3.4,3.84,g);box(.95,.95,.12,mat(0x8aa0a0,.25),wx,3.4,3.96,g);box(1.55,.18,.35,woodLight,wx,4.15,3.85,g);box(.18,1.5,.35,woodLight,wx,3.4,3.85,g);}
+ // foundation
+ box(9.5,.5,7.5,stone2,0,.3,0,g);
+ return g;
+}
+house(-18,-7,1.0,0);house(5,-19,.88,1);house(23,3,1.12,0);house(-29,14,.78,1);house(13,20,.72,0);
+function barn(x,z){let g=group(x,0,z);box(12,5,9,wood,0,2.8,0,g);box(12,.35,9,woodLight,0,.5,0,g);let a=mesh(new THREE.BoxGeometry(7,.45,10),roof2,-2.7,5.8,0,g);a.rotation.z=-.52;let b=mesh(new THREE.BoxGeometry(7,.45,10),roof2,2.7,5.8,0,g);b.rotation.z=.52;box(2.8,4,.25,woodLight,0,2.4,4.62,g);return g}barn(-39,-17);
+function well(x,z){let g=group(x,0,z);cylinder(2,2.2,1.3,stone,x*0,0.8,0,g,12);cylinder(1.35,1.35,.1,water,0,1.48,0,g,16);for(let xx of [-1.7,1.7])box(.25,3,.25,wood,xx,2.4,0,g);box(4,.22,.25,woodLight,0,3.8,0,g);let r=mesh(new THREE.ConeGeometry(2.4,1.5,4),roof,0,4.55,0,g);r.rotation.y=Math.PI/4;return g}well(-5,-1);
+function fence(x,z,angle=0,len=14){let g=group(x,0,z);g.rotation.y=angle;for(let i=0;i<=len;i++){box(.22,1.5,.22,woodLight,-len/2+i,0.9,0,g);if(i<len){box(1,.18,.2,wood,-len/2+i+.5,.65,0,g);box(1,.18,.2,wood,-len/2+i+.5,1.25,0,g)}}}fence(-22,5,.2,15);fence(17,11,-.4,12);fence(-39,-8,.1,12);
+function lantern(x,z){let g=group(x,0,z);cylinder(.09,.12,3.6,wood,0,1.8,0,g,6);box(.65,.75,.65,woodLight,0,3.8,0,g);let l=mesh(new THREE.BoxGeometry(.38,.45,.38),new THREE.MeshStandardMaterial({color:0xffc66e,emissive:0xff9b35,emissiveIntensity:2}),0,3.8,0,g);l.castShadow=false}lantern(-12,6);lantern(11,-5);lantern(26,-7);lantern(-32,4);
+
+// rocky outcrops
+for(let i=0;i<48;i++){let x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;if(x>-45&&x<40&&z>-35&&z<26)continue;let y=Math.sin(x*.055)*1.8+Math.cos(z*.047)*1.5+Math.sin((x+z)*.028)*2.1;let r=.5+Math.random()*1.8;let rock=mesh(new THREE.DodecahedronGeometry(r,1),i%3?stone:stone2,x,y+r*.35,z);rock.rotation.set(Math.random(),Math.random(),Math.random());rock.scale.y=.55+Math.random()*.5}
+
+// Human form: articulated medieval villager placeholder, visibly human silhouette
+const player=group(0,0,16);
+const skin=mat(0xc18e68),tunic=mat(0x4d5960),leather=mat(0x34251c),pants=mat(0x34383a),boot=mat(0x241d18);
+const torso=mesh(new THREE.CapsuleGeometry(.62,1.0,5,10),tunic,0,2.15,0,player);torso.scale.set(.9,1, .55);
+mesh(new THREE.SphereGeometry(.48,16,12),skin,0,3.55,0,player);
+mesh(new THREE.CylinderGeometry(.49,.52,.22,12),leather,0,3.88,0,player); // simple hair cap
+const arms=[],legs=[];
+for(let side of [-1,1]){let armPivot=new THREE.Group();armPivot.position.set(side*.67,2.75,0);player.add(armPivot);mesh(new THREE.CapsuleGeometry(.19,.85,4,8),tunic,0,-.55,0,armPivot);mesh(new THREE.SphereGeometry(.2,10,8),skin,0,-1.08,0,armPivot);arms.push(armPivot);
+let legPivot=new THREE.Group();legPivot.position.set(side*.3,1.35,0);player.add(legPivot);mesh(new THREE.CapsuleGeometry(.25,.85,4,8),pants,0,-.55,0,legPivot);mesh(new THREE.BoxGeometry(.42,.28,.72),boot,0,-1.12,.13,legPivot);legs.push(legPivot)}
+// simple leather belt
+box(1.0,.18,.62,leather,0,1.65,0,player);
+const loader=new GLTFLoader();
+const assetManifest={
+ "forest_tree":"assets/forest_tree.glb","village_house":"assets/village_house.glb",
+ "rock":"assets/rock.glb","human_character":"assets/human_character.glb"
+};
+// Load real models when files are placed in assets/. Procedural scene remains a visible fallback.
+async function loadOptional(name,url,position,scale=1){
+ try{const gltf=await loader.loadAsync(url);const o=gltf.scene;o.position.set(...position);o.scale.setScalar(scale);o.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;if(n.material){n.material.envMapIntensity=1;}}});scene.add(o);return true}
+ catch(e){console.info('Optional asset not installed:',name);return false}
+}
+window.KINGDOM_CLASH_ASSETS=assetManifest;
+window.KINGDOM_CLASH_LOAD_ASSET=loadOptional;
+
+// camera & controls
+let yaw=0,pitch=.22,moveX=0,moveZ=0,drag=null;const keys={};
+function updateCamera(){let target=new THREE.Vector3(player.position.x,player.position.y+2.35,player.position.z);let dist=9.2;camera.position.set(target.x+Math.sin(yaw)*dist*Math.cos(pitch),target.y+3.3+Math.sin(pitch)*dist,target.z+Math.cos(yaw)*dist*Math.cos(pitch));camera.lookAt(target)}
+const look=document.querySelector('#look');
+look.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};look.setPointerCapture(e.pointerId)});
+look.addEventListener('pointermove',e=>{if(!drag)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};yaw-=dx*.006;pitch=Math.max(-.2,Math.min(.65,pitch-dy*.004))});
+look.addEventListener('pointerup',()=>drag=null);look.addEventListener('pointercancel',()=>drag=null);
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const joy=document.querySelector('#joystick'),stick=document.querySelector('#stick');let joyId=null;
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(e.pointerId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});
+function joyMove(e){let r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),d=Math.hypot(dx,dy),m=Math.min(34,d);moveX=dx/(d||1)*m/34;moveZ=dy/(d||1)*m/34;stick.style.transform=`translate(${moveX*34}px,${moveZ*34}px)`}
+function joyEnd(){joyId=null;moveX=moveZ=0;stick.style.transform=''}joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+const clock=new THREE.Clock();let walk=0;
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);let ix=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+moveX;let iz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+moveZ;let len=Math.hypot(ix,iz);if(len>.08){ix/=Math.max(1,len);iz/=Math.max(1,len);let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));let v=forward.multiplyScalar(-iz).add(right.multiplyScalar(ix));player.position.addScaledVector(v,dt*5.2);player.rotation.y=Math.atan2(v.x,v.z);walk+=dt*9;arms[0].rotation.x=Math.sin(walk)*.65;arms[1].rotation.x=-Math.sin(walk)*.65;legs[0].rotation.x=-Math.sin(walk)*.72;legs[1].rotation.x=Math.sin(walk)*.72}else{arms.forEach(a=>a.rotation.x=0);legs.forEach(a=>a.rotation.x=0)}
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-135,135);player.position.z=THREE.MathUtils.clamp(player.position.z,-135,135);updateCamera();renderer.render(scene,camera)}
+updateCamera();animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
