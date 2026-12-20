@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>KINGDOM CLASH — Advanced 3D Build 4</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18231b;color:#f1e5c8;font-family:system-ui,-apple-system,sans-serif;touch-action:none}#world{position:fixed;inset:0}canvas{display:block}
+.hud{position:fixed;inset:0;pointer-events:none}.top{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:14px;right:14px;display:flex;justify-content:space-between}.brand{font-weight:900;letter-spacing:2px;font-size:14px;text-shadow:0 2px 8px #000}.sub{font-size:9px;letter-spacing:1.8px;color:#c9b78d;margin-top:3px}.status{width:126px;padding:8px;background:#10150fc9;border:1px solid #b59a61;border-radius:9px}.status small{font-size:8px;letter-spacing:1px}.bar{height:5px;background:#343a30;margin:4px 0 7px;border-radius:8px}.fill{height:100%;border-radius:8px}.hp{width:90%;background:#ad4839}.st{width:78%;background:#d2ad52}.food{width:66%;background:#79955b}
+#joy{position:absolute;left:18px;bottom:calc(24px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;border:1px solid #d8c18b88;background:#11170e66;pointer-events:auto;touch-action:none}#knob{position:absolute;left:41px;top:41px;width:50px;height:50px;border-radius:50%;background:linear-gradient(145deg,#d6c18b,#675536);border:1px solid #f1dfb2;box-shadow:0 4px 15px #0009;will-change:transform}
+.actions{position:absolute;right:15px;bottom:calc(23px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,58px);gap:9px;pointer-events:auto}.act{height:58px;border-radius:50%;background:#171c15dc;border:1px solid #c9ad70;color:#f4e6c4;font-weight:800;font-size:9px}.act.primary{background:linear-gradient(145deg,#9a6c34,#4a301b)}.hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:9px;white-space:nowrap;color:#f3e6c2;text-shadow:0 2px 5px #000}
+.tools{position:absolute;right:14px;top:92px;display:grid;gap:8px;pointer-events:auto}.tool{width:38px;height:38px;border:1px solid #b69a62;border-radius:9px;background:#11170ec9;color:#ead9b2;font-size:16px}
+#loading{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:#18231b;font-size:12px;letter-spacing:2px}
+</style></head><body><div id="world"></div><div id="loading">ENTERING THE WILDLANDS…</div>
+<div class="hud"><div class="top"><div><div class="brand">KINGDOM CLASH</div><div class="sub">THE WILDLANDS · ADVANCED 3D ENVIRONMENT · BUILD 04</div></div><div class="status"><small>VITALITY</small><div class="bar"><div class="fill hp"></div></div><small>STAMINA</small><div class="bar"><div class="fill st"></div></div><small>HUNGER</small><div class="bar"><div class="fill food"></div></div></div></div>
+<div class="tools"><button class="tool">☰</button><button class="tool">⌖</button><button class="tool">◇</button></div>
+<div id="joy"><div id="knob"></div></div><div class="actions"><button class="act">DODGE</button><button class="act primary" id="attack">ATTACK</button><button class="act">CROUCH</button><button class="act" id="sprint">SPRINT</button></div><div class="hint">JOYSTICK TO MOVE · DRAG THE WORLD TO TURN CAMERA</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const mount=document.querySelector('#world'),scene=new THREE.Scene();scene.background=new THREE.Color(0x9aab9e);scene.fog=new THREE.FogExp2(0x9aab9e,.0075);
+const camera=new THREE.PerspectiveCamera(57,innerWidth/innerHeight,.1,260);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.22;mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe1ebdf,0x3d4932,2.1));const sun=new THREE.DirectionalLight(0xffdfae,3.1);sun.position.set(-28,42,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-48;sun.shadow.camera.right=48;sun.shadow.camera.top=48;sun.shadow.camera.bottom=-48;scene.add(sun);
+const material=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),material(0x536746));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+// Advanced environment pass: sculpted rolling terrain, grass instances and a winding stream.
+const terrainGeo=new THREE.PlaneGeometry(180,180,150,150);
+const pos=terrainGeo.attributes.position;
+for(let i=0;i<pos.count;i++){
+ const x=pos.getX(i), y=pos.getY(i);
+ const height=Math.sin(x*.055)*.75+Math.cos(y*.047)*.62+
+              Math.sin((x+y)*.026)*1.15+Math.cos(x*.11-y*.08)*.22;
+ pos.setZ(i,height);
+}
+terrainGeo.computeVertexNormals();
+const rolling=new THREE.Mesh(terrainGeo,new THREE.MeshStandardMaterial({color:0x526746,roughness:1}));
+rolling.rotation.x=-Math.PI/2;rolling.position.y=.02;rolling.receiveShadow=true;scene.add(rolling);
+// Thousands of small grass blades, batched for mobile performance.
+const grassGeo=new THREE.ConeGeometry(.055,.38,3);
+grassGeo.translate(0,.19,0);
+const grassMat=new THREE.MeshStandardMaterial({color:0x71864d,roughness:1});
+const grass=new THREE.InstancedMesh(grassGeo,grassMat,5200);
+const dummy=new THREE.Object3D();
+for(let i=0;i<5200;i++){
+ const x=(Math.random()-.5)*105,z=(Math.random()-.5)*105;
+ const nearVillage=x>-23&&x<-6&&z>2&&z<17;
+ if(nearVillage){dummy.position.set(1000,0,1000)}else{
+  const h=Math.sin(x*.055)*.75+Math.cos(z*.047)*.62+Math.sin((x+z)*.026)*1.15;
+  dummy.position.set(x,h+.03,z);
+ }
+ const sc=.45+Math.random()*.9;dummy.scale.set(sc,sc,sc);dummy.rotation.set(0,Math.random()*Math.PI,0);dummy.updateMatrix();grass.setMatrixAt(i,dummy.matrix);
+}
+grass.instanceMatrix.needsUpdate=true;scene.add(grass);
+// Stream with reflective surface and soft banks.
+const waterMat=new THREE.MeshStandardMaterial({color:0x547e88,metalness:.28,roughness:.22,transparent:true,opacity:.88});
+const streamPts=[];
+for(let i=0;i<24;i++){let z=-28+i*2.4;streamPts.push(new THREE.Vector3(17+Math.sin(i*.24)*3,.08,z))}
+const streamCurve=new THREE.CatmullRomCurve3(streamPts);
+const stream=new THREE.Mesh(new THREE.TubeGeometry(streamCurve,100,1.35,10,false),waterMat);
+stream.scale.y=.035;stream.position.y=.2;scene.add(stream);
+// Pale riverbank stones
+for(let i=0;i<95;i++){let z=-27+Math.random()*55,x=17+Math.sin((z+28)/2.4*.24)*3+(Math.random()>.5?1:-1)*(1.2+Math.random()*1.8);
+ let b=new THREE.Mesh(new THREE.DodecahedronGeometry(.22+Math.random()*.35,0),material(0x8b8b7b));
+ b.position.set(x,.22,z);b.scale.y=.6;b.rotation.y=Math.random()*3;b.castShadow=true;scene.add(b)}
+// warm sun glow sprite-like disc in the distance
+const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(2.1,16,12),new THREE.MeshBasicMaterial({color:0xffd69a}));
+sunDisc.position.set(-52,34,-75);scene.add(sunDisc);
+
+// gentle meadow variation
+for(let i=0;i<95;i++){let x=(Math.random()-.5)*120,z=(Math.random()-.5)*120,s=2+Math.random()*6;let patch=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),material(i%3?0x5b7049:0x68794d));patch.position.set(x,-.2,z);patch.scale.set(s,.18+Math.random()*.18,s*.8);scene.add(patch)}
+// distant ridges
+for(let i=0;i<22;i++){let a=i/22*Math.PI*2,r=78+Math.random()*12,h=13+Math.random()*20;let hill=new THREE.Mesh(new THREE.ConeGeometry(16,h,8),material(i%2?0x596c62:0x6c7e70));hill.position.set(Math.cos(a)*r,h/2-3,Math.sin(a)*r);hill.scale.z=1.35;scene.add(hill)}
+const trunkMat=material(0x493326),greens=[material(0x263e2e),material(0x34533a),material(0x456342)];
+function makeTree(x,z,s){let g=new THREE.Group();let t=new THREE.Mesh(new THREE.CylinderGeometry(.17*s,.29*s,2.7*s,8),trunkMat);t.position.y=1.35*s;t.castShadow=true;g.add(t);for(let k=0;k<4;k++){let c=new THREE.Mesh(new THREE.ConeGeometry((1.5-k*.19)*s,2.45*s,8),greens[(Math.random()*3)|0]);c.position.y=(2.35+k*.72)*s;c.rotation.y=k*.8;c.castShadow=true;g.add(c)}g.position.set(x,0,z);scene.add(g)}
+for(let i=0;i<145;i++){let x=(Math.random()-.5)*110,z=(Math.random()-.5)*110;if(Math.abs(x)<9&&z>-10&&z<14)continue;makeTree(x,z,.65+Math.random()*.85)}
+
+// Layered undergrowth, ferns and fallen timber to give the forest more depth.
+const fernMat=material(0x3e633e),fernStem=material(0x5d7042);
+for(let i=0;i<180;i++){
+ const x=(Math.random()-.5)*100,z=(Math.random()-.5)*100;
+ if(x>-24&&x<-7&&z>2&&z<17)continue;
+ const fern=new THREE.Group();
+ for(let j=0;j<6;j++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.13,.9,5),fernMat);leaf.position.set(Math.cos(j*Math.PI/3)*.28,.38,Math.sin(j*Math.PI/3)*.28);leaf.rotation.z=-.65;leaf.rotation.y=j*Math.PI/3;fern.add(leaf)}
+ fern.position.set(x,.05,z);fern.scale.setScalar(.55+Math.random()*.65);scene.add(fern);
+}
+for(let i=0;i<22;i++){const log=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,2.8,7),trunkMat);log.position.set((Math.random()-.5)*80,.2,(Math.random()-.5)*80);log.rotation.z=Math.PI/2;log.rotation.y=Math.random()*Math.PI;log.castShadow=true;scene.add(log)}
+
+for(let i=0;i<46;i++){let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.45+Math.random()*1.1,1),material(0x77796e));rock.position.set((Math.random()-.5)*95,.35,(Math.random()-.5)*95);rock.scale.y=.6;rock.rotation.set(Math.random(),Math.random(),Math.random());rock.castShadow=true;rock.receiveShadow=true;scene.add(rock)}
+
+// Medieval landmarks: timber cottages, palisade, stone path, banners and campfire.
+const wood=material(0x49301f),woodLight=material(0x75502d),roofMat=material(0x343a32),goldTrim=material(0xb18a48,.55),stoneMat=material(0x77776d);
+function addPart(parent,geo,mat,x,y,z,sx=1,sy=1,sz=1){const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function cottage(x,z,s=1){
+ const g=new THREE.Group();
+ addPart(g,new THREE.BoxGeometry(5.15*s,.42*s,4.15*s),stoneMat,0,.21*s,0);addPart(g,new THREE.BoxGeometry(5*s,2.8*s,4*s),woodLight,0,1.4*s,0);
+ addPart(g,new THREE.BoxGeometry(5.5*s,.16*s,4.5*s),wood,0,2.82*s,0);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(3.7*s,2.25*s,4),roofMat);
+ roof.rotation.y=Math.PI/4;roof.position.set(0,3.8*s,0);roof.castShadow=true;g.add(roof);
+ addPart(g,new THREE.BoxGeometry(.9*s,1.8*s,.13*s),wood,0,.9*s,2.06*s);
+ addPart(g,new THREE.BoxGeometry(.7*s,.7*s,.12*s),goldTrim,1.35*s,1.75*s,2.08*s);
+ addPart(g,new THREE.BoxGeometry(.12*s,.75*s,.14*s),wood,1.35*s,1.75*s,2.15*s);
+ addPart(g,new THREE.BoxGeometry(.65*s,1.15*s,.7*s),stoneMat,-1.65*s,3.25*s,-.75*s);
+ for(let k=-1;k<=1;k++)addPart(g,new THREE.BoxGeometry(.13*s,2.8*s,.14*s),wood,k*2.35*s,1.4*s,2.05*s);
+ g.position.set(x,0,z);scene.add(g);
+}
+cottage(-13,8,1.12);cottage(-19,13,.82);
+function palisade(x,z,n,rot=0){const g=new THREE.Group();for(let i=0;i<n;i++){addPart(g,new THREE.CylinderGeometry(.09,.14,1.5,6),wood,i*.85,.75,0);if(i<n-1){addPart(g,new THREE.BoxGeometry(.88,.12,.13),woodLight,i*.85+.42,.45,0);addPart(g,new THREE.BoxGeometry(.88,.12,.13),woodLight,i*.85+.42,.98,0)}}g.position.set(x,0,z);g.rotation.y=rot;scene.add(g)}
+palisade(-10,4,8,Math.PI/2);palisade(-10,11,8,Math.PI/2);
+function heraldry(x,z,c){addPart(scene,new THREE.CylinderGeometry(.05,.07,4,7),wood,x,2,z);const f=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.45),material(c));f.position.set(x+.55,3.05,z);f.castShadow=true;scene.add(f);addPart(scene,new THREE.BoxGeometry(.15,.15,.15),goldTrim,x,4.05,z)}
+heraldry(-7,7,0x87352a);heraldry(-17,12,0x344e6b);
+for(let i=0;i<32;i++){const z=18-i*1.35,x=3+Math.sin(i*.23)*2;const p=new THREE.Mesh(new THREE.CylinderGeometry(.45,.55,.13,7),material(i%2?0x77796e:0x8b897b));p.position.set(x,.06,z);p.rotation.y=i*.7;p.receiveShadow=true;scene.add(p)}
+const camp=new THREE.Group();camp.position.set(-4,0,8);scene.add(camp);
+for(let a=0;a<3;a++){const log=addPart(camp,new THREE.CylinderGeometry(.12,.12,1.5,7),wood,0,.18,0);log.rotation.z=Math.PI/2;log.rotation.y=a*Math.PI/3}
+const flame=new THREE.Mesh(new THREE.ConeGeometry(.32,1,7),new THREE.MeshStandardMaterial({color:0xff9a35,emissive:0x9c3d08,emissiveIntensity:1.1}));flame.position.y=.8;camp.add(flame);
+const fireLight=new THREE.PointLight(0xff8b3d,2.5,8);fireLight.position.set(-4,1.1,8);scene.add(fireLight);
+
+// detailed articulated placeholder character; limbs pivot at shoulders/hips for visible walk cycle
+const player=new THREE.Group();scene.add(player);const cloth=material(0x55402e),dark=material(0x30251c),skin=material(0xb98765),steel=material(0x777d7c,.42),red=material(0x6e2922),gold=material(0xb18a48,.55);
+function part(parent,geo,mat,x,y,z,sx=1,sy=1,sz=1){let m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+part(player,new THREE.CylinderGeometry(.27,.36,.86,10),cloth,0,1.18,0);
+part(player,new THREE.SphereGeometry(.29,14,12),skin,0,1.86,0,.9,1,.9);
+part(player,new THREE.SphereGeometry(.34,12,10),dark,0,2.06,-.015,1.08,.48,1.08);
+part(player,new THREE.BoxGeometry(.59,.92,.13),red,0,1.2,-.22,.96,1,.65);
+part(player,new THREE.BoxGeometry(.62,.11,.16),dark,0,.88,.01);
+part(player,new THREE.BoxGeometry(.16,.13,.18),gold,.12,.88,.1);
+const arms=[],legs=[];
+for(const side of [-1,1]){
+ let arm=new THREE.Group();arm.position.set(side*.34,1.55,0);player.add(arm);part(arm,new THREE.CylinderGeometry(.105,.13,.58,9),cloth,0,-.29,0);part(arm,new THREE.SphereGeometry(.12,9,8),skin,0,-.61,.01);arms.push(arm);
+ let leg=new THREE.Group();leg.position.set(side*.16,.78,0);player.add(leg);part(leg,new THREE.CylinderGeometry(.12,.14,.68,9),dark,0,-.34,0);part(leg,new THREE.BoxGeometry(.25,.16,.43),dark,0,-.68,.1);legs.push(leg);
+}
+const chest=part(player,new THREE.BoxGeometry(.42,.42,.08),steel,0,1.38,.17);part(player,new THREE.BoxGeometry(.48,.07,.1),gold,0,1.17,.22);
+part(player,new THREE.BoxGeometry(.09,.75,.08),dark,-.18,1.38,.23);part(player,new THREE.SphereGeometry(.19,10,8),steel,-.31,1.65,.02,1,.65,1);part(player,new THREE.BoxGeometry(.3,.12,.09),gold,-.31,1.57,.18);
+const swordGroup=new THREE.Group();swordGroup.position.set(.43,1.12,.05);player.add(swordGroup);part(swordGroup,new THREE.BoxGeometry(.075,.78,.1),steel,0,.36,0);part(swordGroup,new THREE.BoxGeometry(.3,.07,.13),gold,0,-.02,0);part(swordGroup,new THREE.CylinderGeometry(.045,.045,.2,8),dark,0,-.16,0);
+player.position.set(0,0,3);
+let yaw=0,camYaw=0,stickX=0,stickY=0,joyPointer=null,sprinting=false,attackTime=0,keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const joy=document.querySelector('#joy'),knob=document.querySelector('#knob');
+function updateJoy(e){const r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=43,len=Math.hypot(dx,dy),scale=Math.min(1,max/(len||1)),x=dx*scale,y=dy*scale;knob.style.transform=`translate(${x}px,${y}px)`;let mag=Math.min(1,Math.hypot(x,y)/max);if(mag<.10){stickX=stickY=0}else{stickX=x/max;stickY=y/max}}
+joy.addEventListener('pointerdown',e=>{joyPointer=e.pointerId;joy.setPointerCapture(e.pointerId);updateJoy(e)});joy.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer)updateJoy(e)});function resetJoy(){joyPointer=null;stickX=stickY=0;knob.style.transform='translate(0,0)'}joy.addEventListener('pointerup',resetJoy);joy.addEventListener('pointercancel',resetJoy);
+let look=false,lastX=0;renderer.domElement.addEventListener('pointerdown',e=>{look=true;lastX=e.clientX;renderer.domElement.setPointerCapture(e.pointerId)});renderer.domElement.addEventListener('pointermove',e=>{if(look){camYaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});renderer.domElement.addEventListener('pointerup',()=>look=false);renderer.domElement.addEventListener('pointercancel',()=>look=false);
+document.querySelector('#sprint').addEventListener('pointerdown',()=>sprinting=true);document.querySelector('#sprint').addEventListener('pointerup',()=>sprinting=false);document.querySelector('#sprint').addEventListener('pointercancel',()=>sprinting=false);
+document.querySelector('#attack').onclick=()=>{attackTime=.32};
+let clock=new THREE.Clock(),walkPhase=0,camPos=new THREE.Vector3();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+let ix=-stickX+(keys.d?1:0)-(keys.a?1:0),iy=stickY+(keys.s?1:0)-(keys.w?1:0);let mag=Math.hypot(ix,iy);if(mag>1){ix/=mag;iy/=mag}
+let forward=new THREE.Vector3(Math.sin(camYaw),0,Math.cos(camYaw)),right=new THREE.Vector3(forward.z,0,-forward.x);let dir=right.multiplyScalar(ix).add(forward.multiplyScalar(-iy));let moving=dir.length()>.08;if(moving)dir.normalize();let speed=sprinting?6.0:3.15;player.position.addScaledVector(dir,dt*speed);if(moving){yaw=Math.atan2(dir.x,dir.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,yaw,12,dt);walkPhase+=dt*(sprinting?12:8);let amp=sprinting?.85:.58;legs[0].rotation.x=Math.sin(walkPhase)*amp;legs[1].rotation.x=-Math.sin(walkPhase)*amp;arms[0].rotation.x=-Math.sin(walkPhase)*amp*.8;arms[1].rotation.x=Math.sin(walkPhase)*amp*.8;player.position.y=Math.abs(Math.sin(walkPhase*2))*(sprinting?.055:.025)}else{legs.forEach(l=>l.rotation.x=THREE.MathUtils.damp(l.rotation.x,0,12,dt));arms.forEach(a=>a.rotation.x=THREE.MathUtils.damp(a.rotation.x,0,12,dt));player.position.y=THREE.MathUtils.damp(player.position.y,0,10,dt)}
+if(attackTime>0){attackTime-=dt;swordGroup.rotation.x=-Math.sin((.32-attackTime)/.32*Math.PI)*1.6}else swordGroup.rotation.x=THREE.MathUtils.damp(swordGroup.rotation.x,0,12,dt);
+let behind=new THREE.Vector3(-Math.sin(camYaw)*7,4.3,-Math.cos(camYaw)*7).add(player.position);camPos.lerp(behind,1-Math.exp(-5*dt));camera.position.copy(camPos);camera.lookAt(player.position.x,player.position.y+1.35,player.position.z);
+renderer.render(scene,camera)}
+animate();document.querySelector('#loading').style.display='none';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
