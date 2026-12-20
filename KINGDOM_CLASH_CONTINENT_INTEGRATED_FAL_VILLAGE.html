@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>KINGDOM CLASH — Great Continent with Integrated Fal Village</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#101713;color:#f4f0e5;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+#hud{position:fixed;inset:12px auto auto 12px;z-index:4;max-width:min(360px,calc(100vw - 24px));padding:12px 14px;background:#111b17dd;border:1px solid #8d9a7a66;border-radius:12px;backdrop-filter:blur(8px)}
+#hud strong{font-size:15px;letter-spacing:.08em}#hud small{display:block;color:#c2cbb7;margin-top:5px;line-height:1.35}
+#legend{position:fixed;right:12px;top:12px;z-index:4;padding:10px 12px;background:#111b17dd;border:1px solid #8d9a7a66;border-radius:12px;font-size:12px;line-height:1.7}
+#hint{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:4;padding:9px 13px;border-radius:20px;background:#111b17dd;color:#e6e2d6;font-size:12px;white-space:nowrap}
+#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:3;background:#101713;color:#eee;font-weight:600}
+canvas{display:block;touch-action:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="loading">Building the Great Continent and loading the fal village…</div>
+<div id="hud"><strong>KINGDOM CLASH</strong><small>Great Continent · 4× benchmark land target<br>16 km × 12 km = 192 km² planned playable footprint<br>Current build: continent foundation with fal village integration</small></div>
+<div id="legend">👑 Royal Heartland<br>🌲 Great Forest<br>🏔 Northern Highlands<br>🌾 Eastern Farmlands<br>🐊 Southern Wildlands<br>⚓ Western Frontier</div>
+<div id="hint">Drag to orbit · Pinch to zoom · Two fingers to pan</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9eafa9); scene.fog=new THREE.Fog(0x9eafa9,18000,42000);
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,1,60000);camera.position.set(10500,9500,13500);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdce9e4,0x46513b,2.0));
+const sun=new THREE.DirectionalLight(0xffedcf,3.2);sun.position.set(-7000,11000,5000);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-10000;sun.shadow.camera.right=10000;sun.shadow.camera.top=10000;sun.shadow.camera.bottom=-10000;scene.add(sun);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,250,0);controls.enableDamping=true;controls.dampingFactor=.06;controls.maxDistance=26000;controls.minDistance=900;controls.maxPolarAngle=Math.PI*.48;
+
+const W=16000,D=12000, NX=240,NZ=180;
+function heightAt(x,z){
+ let h=90+45*Math.sin(x*.0008)*Math.cos(z*.0007)+35*Math.sin((x+z)*.0013);
+ // Northern mountain wall and northwest highlands
+ let north=Math.max(0,(-z-3000)/2800), west=Math.max(0,(-x-3600)/2600);
+ h+=north*(500+260*Math.sin(x*.0011))+west*340;
+ h+=Math.max(0,1-Math.abs(x-4800)/2600)*Math.max(0,1-Math.abs(z-1000)/3500)*210;
+ // southern wetlands basin
+ h-=Math.max(0,1-Math.abs(z-4700)/1800)*100;
+ return h;
+}
+const geo=new THREE.PlaneGeometry(W,D,NX,NZ);geo.rotateX(-Math.PI/2);
+const pos=geo.attributes.position, colors=[];
+const c1=new THREE.Color(0x657d4e),c2=new THREE.Color(0x8a895d),c3=new THREE.Color(0x777d78);
+for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i),h=heightAt(x,z);pos.setY(i,h);
+ let col=h>570?c3.clone():h>260?c2.clone():c1.clone();
+ let n=(Math.sin(x*.011)*Math.cos(z*.013)+1)*.035;col.offsetHSL(0,n,n);colors.push(col.r,col.g,col.b);}
+geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+const land=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));land.receiveShadow=true;scene.add(land);
+
+const waterMat=new THREE.MeshStandardMaterial({color:0x4f8290,roughness:.25,metalness:.12,transparent:true,opacity:.9});
+const water=new THREE.Mesh(new THREE.PlaneGeometry(W,D,1,1),waterMat);water.rotation.x=-Math.PI/2;water.position.y=62;scene.add(water);
+// Main river ribbon
+const riverPts=[new THREE.Vector3(-7600,75,-2600),new THREE.Vector3(-5200,75,-1200),new THREE.Vector3(-2600,75,-600),new THREE.Vector3(0,75,700),new THREE.Vector3(2400,75,1800),new THREE.Vector3(5200,75,2800),new THREE.Vector3(7900,75,4200)];
+const curve=new THREE.CatmullRomCurve3(riverPts);const river=new THREE.Mesh(new THREE.TubeGeometry(curve,180,95,8,false),new THREE.MeshStandardMaterial({color:0x477f91,roughness:.3}));scene.add(river);
+
+function marker(x,z,color,label,scale=1){let y=heightAt(x,z);let g=new THREE.Group();g.position.set(x,y+15,z);let pin=new THREE.Mesh(new THREE.CylinderGeometry(10,10,170*scale,10),new THREE.MeshStandardMaterial({color}));pin.position.y=85*scale;g.add(pin);let orb=new THREE.Mesh(new THREE.SphereGeometry(55*scale,16,12),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.25}));orb.position.y=180*scale;g.add(orb);scene.add(g);return g;}
+const regions=[
+[-900,700,0xc9a65b,'Royal Heartland'],[-4400,-2500,0x426b42,'Great Forest'],[-1800,-4900,0x9caab5,'Northern Highlands'],[5200,-500,0xb6a15a,'Eastern Farmlands'],[2100,4700,0x648a79,'Southern Wildlands'],[-6200,2400,0x7899a4,'Western Frontier']];
+regions.forEach(r=>marker(r[0],r[1],r[2],r[3],1.1));
+function forest(x,z,count,spread){const group=new THREE.Group();for(let i=0;i<count;i++){let a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*spread,tx=x+Math.cos(a)*r,tz=z+Math.sin(a)*r,y=heightAt(tx,tz);let h=90+Math.random()*100;let trunk=new THREE.Mesh(new THREE.CylinderGeometry(5,9,h*.42,5),new THREE.MeshStandardMaterial({color:0x514334}));trunk.position.set(tx,y+h*.21,tz);let crown=new THREE.Mesh(new THREE.ConeGeometry(h*.25,h*.7,7),new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.27+Math.random()*.05,.34,.2+Math.random()*.1),roughness:1}));crown.position.set(tx,y+h*.72,tz);group.add(trunk,crown);}scene.add(group);}
+forest(-4400,-2500,900,2500);forest(0,-900,300,1800);forest(-6300,2400,350,1700);forest(2300,4700,240,1700);
+function village(x,z){const g=new THREE.Group();for(let i=0;i<12;i++){let a=i*2.4,r=180+Math.random()*480,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r,y=heightAt(px,pz);let b=new THREE.Mesh(new THREE.BoxGeometry(110,75,95),new THREE.MeshStandardMaterial({color:0x8a7256}));b.position.set(px,y+37,pz);let roof=new THREE.Mesh(new THREE.ConeGeometry(85,65,4),new THREE.MeshStandardMaterial({color:0x57443a}));roof.position.set(px,y+105,pz);roof.rotation.y=Math.PI/4;g.add(b,roof);}scene.add(g);}
+village(5000,-500);village(-6100,2400);
+
+// Actual fal-generated environment asset: loaded as a scene landmark if CDN allows CORS.
+const falVillageURL='https://v3b.fal.media/files/b/0ab732a5/_38vFz3290S1rk04olMeL_model.glb';
+new GLTFLoader().load(falVillageURL,gltf=>{
+ const model=gltf.scene;
+ model.updateMatrixWorld(true);
+ let bounds=new THREE.Box3().setFromObject(model);
+ const rawSize=bounds.getSize(new THREE.Vector3());
+ const rawCenter=bounds.getCenter(new THREE.Vector3());
+ const maxDim=Math.max(rawSize.x,rawSize.y,rawSize.z);
+ if(!Number.isFinite(maxDim)||maxDim<=0) throw new Error('Invalid fal environment dimensions');
+ const fitScale=1800/maxDim;
+ model.scale.setScalar(fitScale);
+ model.position.set(-rawCenter.x*fitScale,-bounds.min.y*fitScale,-rawCenter.z*fitScale);
+ model.updateMatrixWorld(true);
+ bounds=new THREE.Box3().setFromObject(model);
+ const fittedSize=bounds.getSize(new THREE.Vector3());
+ const villageX=-900, villageZ=700;
+ model.position.x += villageX;
+ model.position.z += villageZ;
+ model.position.y += heightAt(villageX,villageZ)+8;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+ scene.add(model);
+ const villageMarker=regions[0];
+ document.querySelector('#hud small').innerHTML=
+ 'Great Continent · 16 km × 12 km planned footprint (192 km²)<br>'+
+ 'Selected fal village integrated in the Royal Heartland · '+Math.round(fittedSize.x)+' world units wide<br>'+
+ 'Terrain and distant settlements remain a development blockout.';
+ console.info('Integrated fal village bounds:',fittedSize);
+},undefined,err=>{
+ console.warn('Fal environment load failed:',err);
+ document.querySelector('#hud small').innerHTML+=' <br>Fal environment load failed — check network/CDN access.';
+});
+document.querySelector('#loading').style.display='none';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}animate();
+</script></body></html>
